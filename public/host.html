@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>主播间 · Peek</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%237c5cff'/%3E%3Cpath d='M26 20l18 12-18 12z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="room">
+  <header class="topbar">
+    <a class="brand" href="/"><i></i>Peek</a>
+    <span class="live-pill" id="live-pill" hidden><i class="dot"></i>共享中</span>
+    <div class="spacer"></div>
+    <div class="code-chip">房间 <b id="room-code"></b></div>
+    <button class="btn btn-sm" id="btn-copy">📋 复制邀请链接</button>
+    <button class="btn btn-sm btn-danger" id="btn-stop" hidden>■ 停止共享</button>
+  </header>
+
+  <main class="room-main">
+    <section class="stage">
+      <video id="preview" autoplay muted playsinline></video>
+      <div class="stage-overlay" id="overlay">
+        <div class="overlay-inner">
+          <div class="overlay-emoji" id="ov-emoji">🎬</div>
+          <h2 id="ov-title">还没有开始共享</h2>
+          <p id="ov-sub">点击下方按钮,选择要分享的屏幕、窗口或浏览器标签页</p>
+          <button id="btn-share" class="btn btn-primary btn-lg">🎥 选择共享内容</button>
+          <p class="hint" id="host-status"></p>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side">
+      <div class="card viewers-card">
+        <h3>观众 <span class="count" id="viewer-count">0</span></h3>
+        <ul class="viewer-list" id="viewer-list">
+          <li class="muted-line" id="viewer-empty">还没有人加入,把邀请链接发给朋友吧</li>
+        </ul>
+      </div>
+      <div class="card chat-card">
+        <h3>聊天</h3>
+        <ul class="chat-list" id="chat-list"></ul>
+        <form id="chat-form">
+          <input id="chat-input" type="text" placeholder="发消息…" maxlength="200" autocomplete="off">
+          <button class="btn btn-sm btn-primary">发送</button>
+        </form>
+      </div>
+    </aside>
+  </main>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/host.js"></script>
+</body>
+</html>

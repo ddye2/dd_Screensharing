@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>观看 · Peek</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%237c5cff'/%3E%3Cpath d='M26 20l18 12-18 12z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="room">
+  <header class="topbar">
+    <a class="brand" href="/"><i></i>Peek</a>
+    <span class="live-pill" id="live-pill" hidden><i class="dot"></i>直播中</span>
+    <div class="spacer"></div>
+    <div class="code-chip">房间 <b id="room-code"></b></div>
+    <span class="count-pill" id="viewer-badge">👤 1</span>
+  </header>
+
+  <div class="banner" id="banner" hidden></div>
+
+  <main class="room-main">
+    <section class="stage" id="stage">
+      <video id="video" autoplay playsinline></video>
+      <div class="stage-overlay" id="overlay">
+        <div class="overlay-inner">
+          <div class="overlay-emoji" id="ov-emoji">⏳</div>
+          <h2 id="ov-title">等待主播开始共享</h2>
+          <p id="ov-sub">已连接到房间,主播选择共享内容后画面会自动出现</p>
+        </div>
+      </div>
+      <div class="stage-controls">
+        <button class="btn btn-sm" id="btn-mute" title="静音切换">🔊</button>
+        <button class="btn btn-sm" id="btn-pip" title="画中画">⧉ 画中画</button>
+        <button class="btn btn-sm" id="btn-fs" title="全屏">⛶ 全屏</button>
+      </div>
+    </section>
+
+    <aside class="side">
+      <div class="card chat-card">
+        <h3>聊天</h3>
+        <ul class="chat-list" id="chat-list"></ul>
+        <form id="chat-form">
+          <input id="chat-input" type="text" placeholder="发消息…" maxlength="200" autocomplete="off">
+          <button class="btn btn-sm btn-primary">发送</button>
+        </form>
+      </div>
+    </aside>
+  </main>
+
+  <div class="modal-wrap" id="join-modal">
+    <div class="card modal">
+      <h2>加入房间 <b id="join-code-label"></b></h2>
+      <label>你的名字
+        <input id="name-input" type="text" maxlength="12" placeholder="匿名观众" autocomplete="off">
+      </label>
+      <label id="pw-wrap" hidden>房间密码
+        <input id="pw-input" type="password" maxlength="64" autocomplete="off">
+      </label>
+      <p class="muted-line" id="join-status" style="margin-bottom: 12px;"></p>
+      <button id="btn-join" class="btn btn-primary btn-lg">▶ 进入观看</button>
+    </div>
+  </div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/viewer.js"></script>
+</body>
+</html>

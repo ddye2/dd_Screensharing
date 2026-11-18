@@ -1,0 +1,14 @@
+{
+  "name": "peek",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Peek - P2P 私密屏幕共享,参考 Piik (MIT) 设计",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "smoke": "node test/smoke.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
