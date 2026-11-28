@@ -11,6 +11,7 @@
   <header class="topbar">
     <a class="brand" href="/"><i></i>Peek</a>
     <span class="live-pill" id="live-pill" hidden><i class="dot"></i>共享中</span>
+    <span class="ctl-pill" id="ctl-pill" hidden>🎮 控制中:<b id="ctl-name"></b><button class="btn btn-sm btn-danger" id="btn-ctl-cut">断开</button></span>
     <div class="spacer"></div>
     <div class="code-chip">房间 <b id="room-code"></b></div>
     <button class="btn btn-sm" id="btn-copy">📋 复制邀请链接</button>
@@ -48,6 +49,18 @@
       </div>
     </aside>
   </main>
+
+  <div class="modal-wrap" id="ctl-modal" hidden>
+    <div class="card modal">
+      <h2>🎮 远程控制请求</h2>
+      <p>观众 <b id="ctl-req-name" class="ctl-name"></b> 请求远程控制你的电脑。<br>允许后对方可以操作你的鼠标和键盘,直到你点「断开」收回。</p>
+      <p class="agent-status" id="ctl-agent-status"></p>
+      <div class="ctl-actions">
+        <button id="btn-ctl-allow" class="btn btn-primary">允许</button>
+        <button id="btn-ctl-deny" class="btn">拒绝</button>
+      </div>
+    </div>
+  </div>
 
   <script src="/js/api.js"></script>
   <script src="/js/host.js"></script>

@@ -137,6 +137,85 @@ const post = (path, body) =>
       viewer.msgs.some((m) => m.type === 'chat' && m.text === 'hello peek')
   );
 
+  // 10.5 远程控制流:请求 → 审批 → 输入转发 → 限速 → 收回
+  await post(`/api/rooms/${room.code}/control-request`, { from: join.clientId });
+  await sleep(200);
+  ok(
+    '主播收到 control-request',
+    host.msgs.some((m) => m.type === 'control-request' && m.viewerId === join.clientId)
+  );
+  r = await post(`/api/rooms/${room.code}/input`, {
+    from: join.clientId,
+    events: [{ type: 'move', x: 1, y: 1 }],
+  });
+  ok('未授权 input 被拒 403', r.status === 403);
+
+  r = await post(`/api/rooms/${room.code}/control-grant`, {
+    from: room.clientId,
+    viewerId: join.clientId,
+  });
+  await sleep(200);
+  ok(
+    'control-state 广播(双方可见)',
+    viewer.msgs.some((m) => m.type === 'control-state' && m.grantedTo === join.clientId) &&
+      host.msgs.some((m) => m.type === 'control-state' && m.grantedTo === join.clientId)
+  );
+
+  await post(`/api/rooms/${room.code}/input`, {
+    from: join.clientId,
+    streamW: 1920,
+    streamH: 1080,
+    events: [{ type: 'move', x: 960, y: 540 }],
+  });
+  await sleep(200);
+  ok(
+    '授权后 input 转发到主播',
+    host.msgs.some((m) => m.type === 'input' && m.events[0] && m.events[0].x === 960)
+  );
+
+  let limited = false;
+  for (let i = 0; i < 45; i++) {
+    const rr = await post(`/api/rooms/${room.code}/input`, {
+      from: join.clientId,
+      events: [{ type: 'move', x: i, y: i }],
+    });
+    if (rr.status === 429) {
+      limited = true;
+      break;
+    }
+  }
+  ok('输入限速 429 生效', limited);
+
+  r = await post(`/api/rooms/${room.code}/join`, { name: '第二观众' });
+  const join2 = await r.json();
+  r = await post(`/api/rooms/${room.code}/input`, {
+    from: join2.clientId,
+    events: [{ type: 'move', x: 0, y: 0 }],
+  });
+  ok('非授权观众 input 被拒 403', r.status === 403);
+
+  await post(`/api/rooms/${room.code}/control-revoke`, { from: room.clientId });
+  await sleep(200);
+  ok(
+    'revoke 广播 grantedTo=null',
+    viewer.msgs.some((m) => m.type === 'control-state' && m.grantedTo === null)
+  );
+  r = await post(`/api/rooms/${room.code}/input`, {
+    from: join.clientId,
+    events: [{ type: 'move', x: 1, y: 1 }],
+  });
+  ok('revoke 后 input 被拒 403', r.status === 403);
+
+  // 10.6 画质切换转发
+  r = await post(`/api/rooms/${room.code}/quality`, { from: join.clientId, level: 'high' });
+  await sleep(200);
+  ok(
+    '主播收到 quality 事件',
+    host.msgs.some((m) => m.type === 'quality' && m.level === 'high')
+  );
+  r = await post(`/api/rooms/${room.code}/quality`, { from: room.clientId, level: 'high' });
+  ok('主播角色调画质被拒 403', r.status === 403);
+
   // 11. 观众离开
   await post(`/api/rooms/${room.code}/leave`, { from: join.clientId });
   await sleep(300);

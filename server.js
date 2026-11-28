@@ -193,6 +193,11 @@ function attachEvents(req, res, room, url) {
     client.res = null;
     client.deadAt = Date.now();
     if (client.role === 'host') {
+      // 主播断线:收回控制权(审批随人走,无持久授权)
+      if (room.control.grantedTo) {
+        room.control.grantedTo = null;
+        broadcast(room, { type: 'control-state', grantedTo: null });
+      }
       broadcast(room, { type: 'host-offline' });
     } else {
       broadcast(room, { type: 'peer-leave', viewerId: client.id, name: client.name });
@@ -225,6 +230,7 @@ async function handleApi(req, res, url) {
       lastActivity: Date.now(),
       seq: 0,
       events: [],
+      control: { grantedTo: null, requester: null },
       clients: new Map([
         // deadAt 同时充当"最后存活时间":从未接入 SSE 的客户端也会被 GC
         [hostId, { id: hostId, role: 'host', name: '主播', res: null, deadAt: Date.now() }],
@@ -411,6 +417,99 @@ async function handleApi(req, res, url) {
     return send(200, { ok: true });
   }
 
+  // ---- 远程控制:审批 + 输入中继 ----
+
+  // POST /api/rooms/:code/control-request — 观众请求控制
+  if (req.method === 'POST' && sub === '/control-request') {
+    const body = await readJson(req);
+    const from = room.clients.get(String(body.from || ''));
+    if (!from || from.role !== 'viewer') return send(403, { error: 'not-viewer' });
+    const host = [...room.clients.values()].find((c) => c.role === 'host');
+    if (!host || !host.res || host.res.destroyed) return send(503, { error: 'host-offline' });
+    room.control.requester = from.id;
+    sendTo(room, host.id, { type: 'control-request', viewerId: from.id, name: from.name });
+    return send(200, { ok: true });
+  }
+
+  // POST /api/rooms/:code/control-grant — 主播批准
+  if (req.method === 'POST' && sub === '/control-grant') {
+    const body = await readJson(req);
+    const host = room.clients.get(String(body.from || ''));
+    if (!host || host.role !== 'host') return send(403, { error: 'not-host' });
+    const viewer = room.clients.get(String(body.viewerId || ''));
+    if (!viewer || viewer.role !== 'viewer') return send(404, { error: 'no-such-viewer' });
+    room.control.grantedTo = viewer.id;
+    room.control.requester = null;
+    broadcast(room, { type: 'control-state', grantedTo: viewer.id, name: viewer.name });
+    return send(200, { ok: true });
+  }
+
+  // POST /api/rooms/:code/control-deny — 主播拒绝
+  if (req.method === 'POST' && sub === '/control-deny') {
+    const body = await readJson(req);
+    const host = room.clients.get(String(body.from || ''));
+    if (!host || host.role !== 'host') return send(403, { error: 'not-host' });
+    room.control.requester = null;
+    const viewer = room.clients.get(String(body.viewerId || ''));
+    if (viewer) sendTo(room, viewer.id, { type: 'control-denied' });
+    return send(200, { ok: true });
+  }
+
+  // POST /api/rooms/:code/control-revoke — 主播或控制端自己断开
+  if (req.method === 'POST' && sub === '/control-revoke') {
+    const body = await readJson(req);
+    const from = room.clients.get(String(body.from || ''));
+    if (!from) return send(404, { error: 'no-such-client' });
+    const isHost = from.role === 'host';
+    const isHolder = from.id === room.control.grantedTo;
+    if (!isHost && !isHolder) return send(403, { error: 'not-allowed' });
+    if (room.control.grantedTo) {
+      room.control.grantedTo = null;
+      broadcast(room, { type: 'control-state', grantedTo: null });
+    }
+    room.control.requester = null;
+    return send(200, { ok: true });
+  }
+
+  // POST /api/rooms/:code/input — 控制端输入批量转发(仅被授权者,限速)
+  if (req.method === 'POST' && sub === '/input') {
+    const body = await readJson(req);
+    const from = room.clients.get(String(body.from || ''));
+    if (!from || from.role !== 'viewer') return send(403, { error: 'not-viewer' });
+    if (room.control.grantedTo !== from.id) return send(403, { error: 'not-granted' });
+    // 限速:每客户端每秒最多 40 批
+    const t = Date.now();
+    if (t - (from.inputWin || 0) >= 1000) {
+      from.inputWin = t;
+      from.inputCount = 0;
+    }
+    from.inputCount = (from.inputCount || 0) + 1;
+    if (from.inputCount > 40) return send(429, { error: 'too-fast' });
+    const events = Array.isArray(body.events) ? body.events.slice(0, 64) : [];
+    if (!events.length) return send(200, { ok: true });
+    const host = [...room.clients.values()].find((c) => c.role === 'host');
+    if (!host) return send(503, { error: 'host-offline' });
+    sendTo(room, host.id, {
+      type: 'input',
+      events,
+      streamW: Number(body.streamW) || 0,
+      streamH: Number(body.streamH) || 0,
+    });
+    return send(200, { ok: true });
+  }
+
+  // POST /api/rooms/:code/quality — 观众切换画质(转发给主播应用)
+  if (req.method === 'POST' && sub === '/quality') {
+    const body = await readJson(req);
+    const from = room.clients.get(String(body.from || ''));
+    if (!from || from.role !== 'viewer') return send(403, { error: 'not-viewer' });
+    const level = ['low', 'medium', 'high'].includes(body.level) ? body.level : 'medium';
+    const host = [...room.clients.values()].find((c) => c.role === 'host');
+    if (!host) return send(503, { error: 'host-offline' });
+    sendTo(room, host.id, { type: 'quality', level });
+    return send(200, { ok: true });
+  }
+
   // POST /api/rooms/:code/leave — 主动离开
   if (req.method === 'POST' && sub === '/leave') {
     const body = await readJson(req);
@@ -425,6 +524,11 @@ async function handleApi(req, res, url) {
         } catch {}
       }
       room.clients.delete(from.id);
+      // 离开者是当前控制者 → 收回控制权
+      if (room.control.grantedTo === from.id) {
+        room.control.grantedTo = null;
+        broadcast(room, { type: 'control-state', grantedTo: null });
+      }
       if (from.role === 'host') {
         broadcast(room, { type: 'host-offline' });
       } else {
@@ -508,6 +612,11 @@ setInterval(() => {
     for (const [cid, c] of room.clients) {
       if (!c.res && c.deadAt && t - c.deadAt > CLIENT_TOMBSTONE_MS) {
         room.clients.delete(cid);
+        // 被回收的客户端是当前控制者 → 收回控制权
+        if (room.control.grantedTo === cid) {
+          room.control.grantedTo = null;
+          broadcast(room, { type: 'control-state', grantedTo: null });
+        }
       }
     }
     if (room.clients.size === 0 && t - room.lastActivity > ROOM_TTL_EMPTY_MS) {

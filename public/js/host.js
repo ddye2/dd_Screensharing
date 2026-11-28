@@ -1,6 +1,12 @@
 'use strict';
 
-/* 主播端:抓屏 + 对每个观众建立 P2P 连接 */
+/* 主播端:抓屏 + 对每个观众建立 P2P 连接 + 远程控制转发 */
+
+const AGENT_URL = 'http://127.0.0.1:8765/inject';
+
+// 画质档位:P2P = 发送端 maxBitrate;中继 = 推流录制码率
+const QUALITY_MAX = { low: 1500000, medium: 4000000, high: 10000000 };
+const QUALITY_RELAY = { low: 1000000, medium: 3000000, high: 6000000 };
 
 const code = (location.pathname.split('/')[2] || '').toLowerCase();
 el('#room-code').textContent = code || '——';
@@ -29,6 +35,8 @@ function init() {
   const pcs = new Map();
   let stream = null;
   let sharing = false;
+  let qualityLevel = 'medium';
+  let relayBitrate = QUALITY_RELAY.medium;
   /** 当前在线观众(以服务器 roster 为唯一事实源) */
   let viewersOnline = [];
 
@@ -89,6 +97,121 @@ function init() {
     }
   });
 
+  // ---- 远程控制:审批 + 输入转发到本机 agent ----
+  let ctlReqId = null;
+  let agentFails = 0;
+  let agentHintAt = 0;
+
+  room.on('control-request', (m) => {
+    ctlReqId = m.viewerId;
+    el('#ctl-req-name').textContent = m.name || '观众';
+    el('#ctl-modal').hidden = false;
+    // 审批前先确认本机注入服务是否在线,避免"批了也控制不了"
+    const st = el('#ctl-agent-status');
+    st.className = 'agent-status';
+    st.textContent = '本机控制服务:检查中…';
+    fetch(AGENT_URL.replace('/inject', '/health'), { signal: AbortSignal.timeout(800) })
+      .then((r) => r.json())
+      .then(() => {
+        st.className = 'agent-status ok';
+        st.textContent = '本机控制服务:● 运行中';
+      })
+      .catch(() => {
+        st.className = 'agent-status bad';
+        st.textContent = '本机控制服务:○ 未启动(请先运行 peek/agent/start-agent.bat)';
+      });
+  });
+
+  room.on('control-state', (m) => {
+    ctlGrantedId = m.grantedTo || null;
+    el('#ctl-pill').hidden = !m.grantedTo;
+    el('#ctl-name').textContent = m.name || '观众';
+  });
+
+  // SSE('input')与 DataChannel 共用:解析并转发到本机 agent
+  // 安全校验:server 端校验只覆盖 POST 路径,DC 直达必须由主播端二次校验
+  // (观众被收回控制权后其 DC 可能仍开着,恶意客户端可无视收回指令继续发送)
+  let ctlGrantedId = null;
+
+  function handleInputPayload(raw, viewerId) {
+    if (viewerId && viewerId !== ctlGrantedId) return;
+    let m;
+    try {
+      m = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    } catch {
+      return;
+    }
+    if (!m || !Array.isArray(m.events) || !m.events.length) return;
+    fetch(AGENT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ events: m.events, streamW: m.streamW, streamH: m.streamH }),
+      signal: AbortSignal.timeout(1000),
+    })
+      .then(() => {
+        agentFails = 0;
+      })
+      .catch(() => {
+        agentFails++;
+        if (agentFails >= 3 && Date.now() - agentHintAt > 10000) {
+          agentHintAt = Date.now();
+          setHint('⚠️ 本机控制服务未启动:在被控电脑上运行 peek/agent/start-agent.bat', true);
+        }
+      });
+  }
+
+  room.on('input', (m) => handleInputPayload(m));
+
+  // 观众画质切换:P2P 调发送端码率;中继重启推流录制器
+  room.on('quality', (m) => {
+    qualityLevel = QUALITY_MAX[m.level] ? m.level : 'medium';
+    relayBitrate = QUALITY_RELAY[qualityLevel];
+    for (const [, c] of pcs) {
+      for (const sender of c.getSenders()) {
+        if (sender.track && sender.track.kind === 'video') {
+          const p = sender.getParameters();
+          if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+          p.encodings[0].maxBitrate = QUALITY_MAX[qualityLevel];
+          sender.setParameters(p).catch(() => {});
+        }
+      }
+    }
+    if (relayStopper && stream) {
+      relayStopper();
+      relayStopper = startRelay();
+    }
+    setHint('🎨 画质已切换:' + qualityLevel);
+  });
+
+  el('#btn-ctl-allow').addEventListener('click', async () => {
+    el('#ctl-modal').hidden = true;
+    try {
+      await jfetch(`/api/rooms/${code}/control-grant`, {
+        method: 'POST',
+        body: { from: creds.clientId, viewerId: ctlReqId },
+      });
+      setHint('🎮 已允许远程控制,对方现在可以操作你的电脑;随时点「断开」收回');
+    } catch (e) {
+      toast('批准失败:' + e.message);
+    }
+  });
+
+  el('#btn-ctl-deny').addEventListener('click', () => {
+    el('#ctl-modal').hidden = true;
+    jfetch(`/api/rooms/${code}/control-deny`, {
+      method: 'POST',
+      body: { from: creds.clientId, viewerId: ctlReqId },
+    }).catch(() => {});
+  });
+
+  el('#btn-ctl-cut').addEventListener('click', () => {
+    jfetch(`/api/rooms/${code}/control-revoke`, {
+      method: 'POST',
+      body: { from: creds.clientId },
+    }).catch(() => {});
+    setHint('已断开远程控制');
+  });
+
   room.on('signal', (m) => onSignal(m));
 
   async function onSignal({ from, data }) {
@@ -110,7 +233,7 @@ function init() {
     }
   }
 
-  /** HTTPS 中继推流:每段 4 秒,段首 init 分片自带编解码头+关键帧。
+  /** HTTPS 中继推流:每段 2 秒,段首 init 分片自带编解码头+关键帧。
    *  服务器把它原样转发给 P2P 打洞失败、降级为中继模式的观众。 */
   let relayStopper = null;
 
@@ -133,7 +256,7 @@ function init() {
         try {
           rec = new MediaRecorder(stream, {
             mimeType: mime,
-            videoBitsPerSecond: 1200000,
+            videoBitsPerSecond: relayBitrate,
             audioBitsPerSecond: 64000,
           });
         } catch (e) {
@@ -153,8 +276,8 @@ function init() {
           } catch {}
         };
         try {
-          rec.start(1000);
-          await sleep(4000);
+          rec.start(250);
+          await sleep(2000);
           rec.stop();
           await sleep(150); // 等最后一个分片派发完
         } catch {
@@ -171,7 +294,20 @@ function init() {
     if (pcs.has(viewerId)) return; // 已有连接
     const pc = new RTCPeerConnection(RTC_CONFIG);
     pcs.set(viewerId, pc);
-    for (const t of stream.getTracks()) pc.addTrack(t, stream);
+    // 输入事件 DataChannel(≈1 RTT,替代 HTTP 转发;未连通时观众回落 POST)
+    const dc = pc.createDataChannel('input', { ordered: true });
+    dc.onmessage = (e) => handleInputPayload(e.data, viewerId);
+    for (const t of stream.getTracks()) {
+      const sender = pc.addTrack(t, stream);
+      // 提高视频码率上限(浏览器默认自适应偏保守,1080p/2K 会提前降质);
+      // 上限不是保底,带宽不足时编码器仍会自动下调
+      if (t.kind === 'video') {
+        const p = sender.getParameters();
+        if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+        p.encodings[0].maxBitrate = QUALITY_MAX[qualityLevel];
+        sender.setParameters(p).catch(() => {});
+      }
+    }
     pc.onicecandidate = (e) => {
       if (e.candidate) room.send(viewerId, { kind: 'candidate', candidate: candJson(e.candidate) });
     };
@@ -216,6 +352,11 @@ function init() {
       relayStopper = null;
       fetch(`/api/rooms/${code}/relay-stop?token=${creds.hostToken}`, { method: 'POST' }).catch(() => {});
     }
+    // 停止共享的同时收回远程控制权
+    jfetch(`/api/rooms/${code}/control-revoke`, {
+      method: 'POST',
+      body: { from: creds.clientId },
+    }).catch(() => {});
     for (const [vid, pc] of pcs) {
       room.send(vid, { kind: 'share-stopped' });
       pc.close();

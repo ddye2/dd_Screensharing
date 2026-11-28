@@ -11,7 +11,10 @@
   <header class="topbar">
     <a class="brand" href="/"><i></i>Peek</a>
     <span class="live-pill" id="live-pill" hidden><i class="dot"></i>直播中</span>
+    <span class="mode-pill" id="mode-pill" hidden></span>
     <div class="spacer"></div>
+    <button class="btn btn-sm" id="btn-quality" hidden>🎨 画质:中</button>
+    <button class="btn btn-sm" id="btn-ctl" hidden>🎮 请求控制</button>
     <div class="code-chip">房间 <b id="room-code"></b></div>
     <span class="count-pill" id="viewer-badge">👤 1</span>
   </header>
@@ -19,7 +22,7 @@
   <div class="banner" id="banner" hidden></div>
 
   <main class="room-main">
-    <section class="stage" id="stage">
+    <section class="stage" id="stage" tabindex="0">
       <video id="video" autoplay playsinline></video>
       <div class="stage-overlay" id="overlay">
         <div class="overlay-inner">

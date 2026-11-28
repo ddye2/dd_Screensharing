@@ -589,6 +589,91 @@ input:focus {
   box-shadow: 0 0 0 3px rgba(124, 92, 255, 0.18);
 }
 
+/* ---------- 连接模式 / 画质 ---------- */
+
+.mode-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(91, 140, 255, 0.12);
+  border: 1px solid rgba(91, 140, 255, 0.3);
+  color: #9db7ff;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-status {
+  font-size: 13px;
+  margin-bottom: 16px;
+  color: var(--muted);
+}
+
+.agent-status.ok {
+  color: var(--ok);
+}
+
+.agent-status.bad {
+  color: #fbbf24;
+}
+
+/* ---------- 远程控制 ---------- */
+
+.ctl-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 12px;
+  border-radius: 999px;
+  background: rgba(52, 211, 153, 0.1);
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  color: var(--ok);
+  font-size: 13px;
+}
+
+.ctl-pill .btn {
+  padding: 3px 10px;
+  font-size: 12px;
+}
+
+.btn.ctl-active {
+  background: rgba(52, 211, 153, 0.15);
+  color: var(--ok);
+  border-color: rgba(52, 211, 153, 0.4);
+}
+
+.stage.ctl-capturing {
+  box-shadow: inset 0 0 0 2px rgba(52, 211, 153, 0.55);
+}
+
+.stage.ctl-capturing video {
+  cursor: crosshair;
+}
+
+#stage:focus {
+  outline: none;
+}
+
+#ctl-modal .modal p {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.8;
+  margin-bottom: 18px;
+}
+
+.ctl-name {
+  color: var(--text);
+}
+
+.ctl-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.ctl-actions .btn {
+  flex: 1;
+}
+
 /* ---------- 弹窗 / 提示 ---------- */
 
 .modal-wrap {
